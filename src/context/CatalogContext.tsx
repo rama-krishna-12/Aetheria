@@ -1,6 +1,13 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { Product, ProductCategory, CurrencyKey, QuoteRequest } from '../types';
 import { INITIAL_PRODUCTS } from '../data/mockProducts';
+import {
+  supabase,
+  mapDbProductToAppProduct,
+  mapAppProductToDbRow,
+  mapDbQuoteToAppQuote,
+  mapAppQuoteToDbRow,
+} from '../lib/supabase';
 
 const STORAGE_KEY = 'aetheria_products_v1';
 const ADMIN_MODE_KEY = 'aetheria_admin_mode_v1';
@@ -53,6 +60,14 @@ interface CatalogContextType {
   
   // Stats
   filteredProducts: Product[];
+
+  // Supabase State
+  isSupabaseConfigured: boolean;
+  supabaseConnected: boolean;
+  isSyncing: boolean;
+  supabaseNotice: string | null;
+  seedSupabaseDatabase: () => Promise<boolean>;
+  refreshFromSupabase: () => Promise<void>;
 }
 
 const CatalogContext = createContext<CatalogContextType | undefined>(undefined);
@@ -94,12 +109,97 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [currency, setCurrency] = useState<CurrencyKey>('USD');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  // Supabase Status
+  const [isSupabaseConfigured] = useState<boolean>(true);
+  const [supabaseConnected, setSupabaseConnected] = useState<boolean>(false);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [supabaseNotice, setSupabaseNotice] = useState<string | null>(null);
+
   // Modals
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
   const [rfqProduct, setRfqProduct] = useState<Product | null>(null);
   const [isAdminAuthModalOpen, setIsAdminAuthModalOpen] = useState<boolean>(false);
   const [isAdminInquiriesOpen, setIsAdminInquiriesOpen] = useState<boolean>(false);
+
+  // Fetch initial data from Supabase
+  const refreshFromSupabase = useCallback(async () => {
+    setIsSyncing(true);
+    setSupabaseNotice(null);
+    try {
+      // 1. Fetch Products
+      const { data: dbProducts, error: prodErr } = await supabase
+        .from('products')
+        .select('*')
+        .order('name');
+
+      if (prodErr) {
+        if (prodErr.code === '42P01' || prodErr.message.includes('relation "public.products" does not exist')) {
+          setSupabaseNotice('Supabase connected! Tables "products" and "quote_requests" need to be created using the SQL Setup Script.');
+          setSupabaseConnected(true);
+        } else {
+          console.warn('Supabase product fetch warning:', prodErr);
+          setSupabaseNotice(`Supabase Notice: ${prodErr.message}`);
+        }
+      } else {
+        setSupabaseConnected(true);
+        if (dbProducts && dbProducts.length > 0) {
+          const mapped = dbProducts.map(mapDbProductToAppProduct);
+          setProducts(mapped);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
+        } else {
+          // Table exists but is empty -> prompt or auto seed
+          setSupabaseNotice('Products table is connected but empty. You can seed initial data in 1 click!');
+        }
+      }
+
+      // 2. Fetch Quote Requests
+      const { data: dbQuotes, error: quoteErr } = await supabase
+        .from('quote_requests')
+        .select('*')
+        .order('timestamp', { ascending: false });
+
+      if (!quoteErr && dbQuotes) {
+        const mappedQuotes = dbQuotes.map(mapDbQuoteToAppQuote);
+        setQuoteRequests(mappedQuotes);
+        localStorage.setItem(QUOTE_REQUESTS_KEY, JSON.stringify(mappedQuotes));
+      }
+    } catch (err: any) {
+      console.error('Error connecting to Supabase:', err);
+      setSupabaseNotice(`Supabase Connection Error: ${err.message || 'Unknown'}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshFromSupabase();
+  }, [refreshFromSupabase]);
+
+  // Seed default data to Supabase
+  const seedSupabaseDatabase = async (): Promise<boolean> => {
+    setIsSyncing(true);
+    setSupabaseNotice(null);
+    try {
+      const rows = INITIAL_PRODUCTS.map(mapAppProductToDbRow);
+      const { error } = await supabase.from('products').upsert(rows, { onConflict: 'id' });
+      
+      if (error) {
+        throw error;
+      }
+
+      setSupabaseConnected(true);
+      setProducts(INITIAL_PRODUCTS);
+      setSupabaseNotice('Successfully seeded 5 core products into Supabase Database!');
+      return true;
+    } catch (err: any) {
+      console.error('Failed to seed Supabase database:', err);
+      setSupabaseNotice(`Seeding Error: ${err.message || 'Table might not be created yet. Run the SQL script first.'}`);
+      return false;
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   // Sync products to localStorage
   useEffect(() => {
@@ -115,7 +215,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     localStorage.setItem(ADMIN_MODE_KEY, adminMode ? 'true' : 'false');
   }, [adminMode]);
 
-  // Sync quote requests
+  // Sync quote requests to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(QUOTE_REQUESTS_KEY, JSON.stringify(quoteRequests));
@@ -193,7 +293,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  const addProduct = (newProductData: Omit<Product, 'id'>) => {
+  const addProduct = async (newProductData: Omit<Product, 'id'>) => {
     const id = `aeth-custom-${Date.now().toString(36)}`;
     const newProduct: Product = {
       ...newProductData,
@@ -201,19 +301,42 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
     setProducts((prev) => [newProduct, ...prev]);
     setIsAddModalOpen(false);
+
+    // Sync to Supabase
+    try {
+      const row = mapAppProductToDbRow(newProduct);
+      await supabase.from('products').insert([row]);
+    } catch (e) {
+      console.warn('Supabase product insert background warning:', e);
+    }
   };
 
-  const updateProduct = (updatedProduct: Product) => {
+  const updateProduct = async (updatedProduct: Product) => {
     setProducts((prev) =>
       prev.map((p) => (p.id === updatedProduct.id ? updatedProduct : p))
     );
     setEditingProduct(null);
+
+    // Sync to Supabase
+    try {
+      const row = mapAppProductToDbRow(updatedProduct);
+      await supabase.from('products').upsert([row], { onConflict: 'id' });
+    } catch (e) {
+      console.warn('Supabase product update background warning:', e);
+    }
   };
 
-  const deleteProduct = (id: string) => {
+  const deleteProduct = async (id: string) => {
     setProducts((prev) => prev.filter((p) => p.id !== id));
     if (selectedProductId === id) {
       backToCatalog();
+    }
+
+    // Sync to Supabase
+    try {
+      await supabase.from('products').delete().eq('id', id);
+    } catch (e) {
+      console.warn('Supabase product delete background warning:', e);
     }
   };
 
@@ -222,7 +345,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     localStorage.removeItem(STORAGE_KEY);
   };
 
-  const submitQuoteRequest = (reqData: Omit<QuoteRequest, 'id' | 'timestamp' | 'status'>) => {
+  const submitQuoteRequest = async (reqData: Omit<QuoteRequest, 'id' | 'timestamp' | 'status'>) => {
     const newReq: QuoteRequest = {
       ...reqData,
       id: `RFQ-${Date.now().toString(36).toUpperCase()}`,
@@ -230,6 +353,14 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       status: 'Pending',
     };
     setQuoteRequests((prev) => [newReq, ...prev]);
+
+    // Sync to Supabase
+    try {
+      const row = mapAppQuoteToDbRow(newReq);
+      await supabase.from('quote_requests').insert([row]);
+    } catch (e) {
+      console.warn('Supabase quote request insert background warning:', e);
+    }
   };
 
   return (
@@ -269,6 +400,14 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         searchQuery,
         setSearchQuery,
         filteredProducts,
+
+        // Supabase
+        isSupabaseConfigured,
+        supabaseConnected,
+        isSyncing,
+        supabaseNotice,
+        seedSupabaseDatabase,
+        refreshFromSupabase,
       }}
     >
       {children}
@@ -283,3 +422,4 @@ export const useCatalog = () => {
   }
   return context;
 };
+
