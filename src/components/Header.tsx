@@ -15,8 +15,6 @@ import {
   Layers,
   ChevronRight,
   SlidersHorizontal,
-  Database,
-  RefreshCw,
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -36,10 +34,6 @@ export const Header: React.FC = () => {
     activeView,
     backToCatalog,
     resetToDefaultData,
-    supabaseConnected,
-    isSyncing,
-    refreshFromSupabase,
-    setIsSqlSetupModalOpen,
   } = useCatalog();
 
 
@@ -144,23 +138,6 @@ export const Header: React.FC = () => {
           {/* Right Action Controls */}
           <div className="flex items-center gap-2 sm:gap-3">
             
-            {/* Supabase Status & Setup Button */}
-            <button
-              onClick={() => setIsSqlSetupModalOpen(true)}
-              title="Supabase Database Status & Admin Accounts (Click to manage)"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                supabaseConnected
-                  ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800/80 hover:bg-emerald-900/80'
-                  : 'bg-amber-950/60 text-amber-400 border-amber-800/80 hover:bg-amber-900/80'
-              }`}
-            >
-              <Database className={`w-3.5 h-3.5 ${supabaseConnected ? 'text-emerald-400' : 'text-amber-400'}`} />
-              <span className="hidden sm:inline">
-                {supabaseConnected ? 'Supabase Database' : 'Supabase Setup'}
-              </span>
-              <RefreshCw className={`w-3 h-3 text-slate-400 ${isSyncing ? 'animate-spin text-emerald-400' : ''}`} />
-            </button>
-
             {/* Currency Selector */}
             <div className="flex items-center bg-slate-800/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-300">
               <Globe className="w-3.5 h-3.5 text-cyan-400 mr-1.5 hidden sm:block" />
