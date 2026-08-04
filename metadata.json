@@ -1,0 +1,6 @@
+{
+  "name": "Aetheria - Engineering Wholesale Catalog",
+  "description": "Wholesale export catalog for Aetheria Engineering Products featuring interactive product catalog, detail views, and CMS management portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
