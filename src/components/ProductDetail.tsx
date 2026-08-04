@@ -166,6 +166,17 @@ export const ProductDetail: React.FC = () => {
                 {selectedProduct.category}
               </div>
 
+              {adminMode && (
+                <button
+                  onClick={handleEditClick}
+                  className="absolute top-4 right-4 bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-xl transition-all active:scale-95 z-10"
+                  title="Click to edit product image or details"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit Photo & Specs</span>
+                </button>
+              )}
+
               <div className="absolute bottom-4 left-4 right-4 bg-slate-950/80 backdrop-blur-md px-3 py-2 rounded-xl border border-slate-800 flex items-center justify-between text-xs text-slate-300">
                 <span className="flex items-center gap-1">
                   <Globe2 className="w-3.5 h-3.5 text-cyan-400" />

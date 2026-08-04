@@ -49,6 +49,7 @@ export const AdminModal: React.FC = () => {
   const [description, setDescription] = useState('');
   const [detailedOverview, setDetailedOverview] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [moq, setMoq] = useState(1);
   const [basePriceUSD, setBasePriceUSD] = useState(1000);
   const [hsCode, setHsCode] = useState('8479.50.0000');
@@ -63,6 +64,16 @@ export const AdminModal: React.FC = () => {
   const [specs, setSpecs] = useState<Array<{ key: string; value: string }>>([]);
   const [certifications, setCertifications] = useState<ComplianceCert[]>([]);
 
+  // Image Presets
+  const IMAGE_PRESETS = [
+    { label: 'Robotic Arm', url: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=1200&q=80' },
+    { label: 'Automation Line', url: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=1200&q=80' },
+    { label: 'Fluid Control Valve', url: 'https://images.unsplash.com/photo-1581092335397-9583fe92d232?auto=format&fit=crop&w=1200&q=80' },
+    { label: 'Energy Circuit', url: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80' },
+    { label: 'Advanced Alloy', url: 'https://images.unsplash.com/photo-1581092580497-e0d23cbdf1dc?auto=format&fit=crop&w=1200&q=80' },
+    { label: 'Gear Assembly', url: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?auto=format&fit=crop&w=1200&q=80' },
+  ];
+
   // Populate form when editingProduct changes
   useEffect(() => {
     if (editingProduct) {
@@ -70,9 +81,10 @@ export const AdminModal: React.FC = () => {
       setSku(editingProduct.sku);
       setCategory(editingProduct.category);
       setTagline(editingProduct.tagline);
-      setDescription(editingProduct.description);
+      setDescription(editingProduct.description || editingProduct.tagline);
       setDetailedOverview(editingProduct.detailedOverview || '');
       setImageUrl(editingProduct.imageUrl);
+      setGalleryImages(editingProduct.galleryImages || []);
       setMoq(editingProduct.moq);
       setBasePriceUSD(editingProduct.basePriceUSD);
       setHsCode(editingProduct.hsCode);
@@ -99,6 +111,7 @@ export const AdminModal: React.FC = () => {
       setImageUrl(
         'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=1200&q=80'
       );
+      setGalleryImages([]);
       setMoq(5);
       setBasePriceUSD(2500);
       setHsCode('8479.89.9890');
@@ -118,6 +131,23 @@ export const AdminModal: React.FC = () => {
       setCertifications(['ISO 9001:2026', 'CE Mark', 'RoHS Compliant']);
     }
   }, [editingProduct, isAddModalOpen]);
+
+  // Handle Local Image Upload
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, target: 'main' | 'gallery') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      if (target === 'main') {
+        setImageUrl(dataUrl);
+      } else {
+        setGalleryImages((prev) => [...prev, dataUrl]);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   if (!isOpen) return null;
 
@@ -187,6 +217,7 @@ export const AdminModal: React.FC = () => {
       description,
       detailedOverview,
       imageUrl,
+      galleryImages,
       moq: Number(moq),
       basePriceUSD: Number(basePriceUSD),
       wholesaleTiers: tiers,
@@ -236,12 +267,136 @@ export const AdminModal: React.FC = () => {
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           
-          {/* Section 1: Basic Information */}
+          {/* Section 1: Basic Information & Image Studio */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-2 border-b border-slate-800 pb-2">
-              <FileText className="w-4 h-4" /> 1. Product Identification
+              <FileText className="w-4 h-4" /> 1. Product Identification & Media
             </h3>
 
+            {/* Main Product Image Studio */}
+            <div className="bg-slate-950/80 p-4 rounded-2xl border border-slate-800 space-y-3">
+              <label className="block text-slate-200 font-bold text-xs flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <Image className="w-4 h-4 text-cyan-400" />
+                  Primary Product Image (Website & Catalog) *
+                </span>
+                <span className="text-[10px] text-slate-400 font-mono">Real-time sync to Supabase</span>
+              </label>
+
+              <div className="flex flex-col sm:flex-row gap-4 items-start">
+                {/* Live Image Preview Thumbnail */}
+                <div className="w-28 h-28 rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden relative shrink-0 group">
+                  {imageUrl ? (
+                    <img
+                      src={imageUrl}
+                      alt="Product Preview"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-600 text-[10px]">
+                      <Image className="w-6 h-6 mb-1" />
+                      No Image
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-[10px] font-bold text-cyan-300">
+                    Live Preview
+                  </div>
+                </div>
+
+                {/* URL Input + Upload File + Presets */}
+                <div className="flex-1 space-y-2.5 w-full text-xs">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 font-semibold mb-1">
+                      Image URL (HTTP/HTTPS or Data URL)
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://images.unsplash.com/photo-..."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white focus:border-cyan-500 outline-none text-xs"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Local File Upload Button */}
+                    <label className="bg-slate-800 hover:bg-slate-700 text-cyan-300 px-3 py-1.5 rounded-xl border border-slate-700 font-semibold cursor-pointer text-[11px] flex items-center gap-1.5 transition-all">
+                      <Image className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Upload Local Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleFileUpload(e, 'main')}
+                      />
+                    </label>
+
+                    <span className="text-slate-500 text-[11px]">or pick high-res preset:</span>
+
+                    {/* Stock Presets */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {IMAGE_PRESETS.map((p, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setImageUrl(p.url)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-all ${
+                            imageUrl === p.url
+                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
+                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Gallery Images Section */}
+              <div className="pt-3 border-t border-slate-800/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-300">
+                    Additional Gallery Images ({galleryImages.length})
+                  </span>
+                  <label className="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded-lg border border-slate-700 font-semibold cursor-pointer flex items-center gap-1">
+                    <Plus className="w-3 h-3 text-cyan-400" />
+                    <span>Add Gallery Image</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e, 'gallery')}
+                    />
+                  </label>
+                </div>
+
+                {galleryImages.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {galleryImages.map((gUrl, idx) => (
+                      <div key={idx} className="relative w-16 h-12 rounded-xl overflow-hidden border border-slate-800 group">
+                        <img src={gUrl} alt={`Gallery ${idx}`} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setGalleryImages((prev) => prev.filter((_, i) => i !== idx))}
+                          className="absolute inset-0 bg-rose-950/80 text-rose-300 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-xs"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Standard Text Identification Fields */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="block text-slate-300 font-semibold mb-1">
@@ -258,7 +413,7 @@ export const AdminModal: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">SKU *</label>
+                <label className="block text-slate-300 font-semibold mb-1">SKU Code *</label>
                 <input
                   type="text"
                   required
@@ -270,7 +425,7 @@ export const AdminModal: React.FC = () => {
 
               <div>
                 <label className="block text-slate-300 font-semibold mb-1">
-                  Product Category (Tab Assignment) *
+                  Product Category (Website Navigation Tab) *
                 </label>
                 <select
                   value={category}
@@ -287,19 +442,6 @@ export const AdminModal: React.FC = () => {
 
               <div>
                 <label className="block text-slate-300 font-semibold mb-1">
-                  Product Image URL *
-                </label>
-                <input
-                  type="url"
-                  required
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:border-cyan-500 outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-slate-300 font-semibold mb-1">
                   Short Tagline / Subtitle *
                 </label>
                 <input
@@ -314,12 +456,13 @@ export const AdminModal: React.FC = () => {
 
               <div className="sm:col-span-2">
                 <label className="block text-slate-300 font-semibold mb-1">
-                  Detailed Description & Technical Overview
+                  Detailed Product Overview & Technical Specs
                 </label>
                 <textarea
                   rows={3}
                   value={detailedOverview}
                   onChange={(e) => setDetailedOverview(e.target.value)}
+                  placeholder="Comprehensive technical overview displayed on the product detail page..."
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:border-cyan-500 outline-none text-xs leading-relaxed"
                 />
               </div>
