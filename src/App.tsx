@@ -7,6 +7,7 @@ import { AdminModal } from './components/AdminModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { RfqModal } from './components/RfqModal';
 import { AdminInquiriesModal } from './components/AdminInquiriesModal';
+import { SupabaseControlModal } from './components/SupabaseControlModal';
 import { Footer } from './components/Footer';
 
 const CatalogMainContent: React.FC = () => {
@@ -32,6 +33,7 @@ export default function App() {
         <AdminAuthModal />
         <RfqModal />
         <AdminInquiriesModal />
+        <SupabaseControlModal />
       </div>
     </CatalogProvider>
   );

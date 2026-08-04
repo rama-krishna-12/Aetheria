@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
-import { Product, ProductCategory, CurrencyKey, QuoteRequest } from '../types';
+import { Product, ProductCategory, CurrencyKey, QuoteRequest, AdminUser } from '../types';
 import { INITIAL_PRODUCTS } from '../data/mockProducts';
 import {
   supabase,
@@ -7,6 +7,8 @@ import {
   mapAppProductToDbRow,
   mapDbQuoteToAppQuote,
   mapAppQuoteToDbRow,
+  mapDbAdminToAppAdmin,
+  mapAppAdminToDbRow,
 } from '../lib/supabase';
 
 const STORAGE_KEY = 'aetheria_products_v1';
@@ -24,13 +26,15 @@ interface CatalogContextType {
   selectProduct: (id: string) => void;
   backToCatalog: () => void;
   
-  // Admin Mode
+  // Admin Mode & Auth
   adminMode: boolean;
   toggleAdminMode: () => void;
   authenticateAdmin: (pin: string) => boolean;
   logoutAdmin: () => void;
   isAdminAuthModalOpen: boolean;
   setIsAdminAuthModalOpen: (open: boolean) => void;
+  adminUsers: AdminUser[];
+  createAdminAccount: (email: string, passcode: string, role?: string) => Promise<boolean>;
   
   // Product CRUD
   addProduct: (product: Omit<Product, 'id'>) => void;
@@ -61,11 +65,13 @@ interface CatalogContextType {
   // Stats
   filteredProducts: Product[];
 
-  // Supabase State
+  // Supabase State & SQL Modal
   isSupabaseConfigured: boolean;
   supabaseConnected: boolean;
   isSyncing: boolean;
   supabaseNotice: string | null;
+  isSqlSetupModalOpen: boolean;
+  setIsSqlSetupModalOpen: (open: boolean) => void;
   seedSupabaseDatabase: () => Promise<boolean>;
   refreshFromSupabase: () => Promise<void>;
 }
@@ -109,11 +115,23 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [currency, setCurrency] = useState<CurrencyKey>('USD');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Supabase Status
+  // Supabase Status & SQL Setup
   const [isSupabaseConfigured] = useState<boolean>(true);
   const [supabaseConnected, setSupabaseConnected] = useState<boolean>(false);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [supabaseNotice, setSupabaseNotice] = useState<string | null>(null);
+  const [isSqlSetupModalOpen, setIsSqlSetupModalOpen] = useState<boolean>(false);
+
+  // Admin Accounts
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([
+    {
+      id: 'admin-01',
+      email: 'admin@aetheria.com',
+      passcode: 'admin123',
+      role: 'Super Admin',
+      createdAt: new Date().toISOString(),
+    },
+  ]);
 
   // Modals
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -135,7 +153,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       if (prodErr) {
         if (prodErr.code === '42P01' || prodErr.message.includes('relation "public.products" does not exist')) {
-          setSupabaseNotice('Supabase connected! Tables "products" and "quote_requests" need to be created using the SQL Setup Script.');
+          setSupabaseNotice('Supabase connected! Run the SQL Setup Script to create "products", "quote_requests", and "admin_users" tables.');
           setSupabaseConnected(true);
         } else {
           console.warn('Supabase product fetch warning:', prodErr);
@@ -148,7 +166,6 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setProducts(mapped);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
         } else {
-          // Table exists but is empty -> prompt or auto seed
           setSupabaseNotice('Products table is connected but empty. You can seed initial data in 1 click!');
         }
       }
@@ -164,6 +181,16 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setQuoteRequests(mappedQuotes);
         localStorage.setItem(QUOTE_REQUESTS_KEY, JSON.stringify(mappedQuotes));
       }
+
+      // 3. Fetch Admin Users
+      const { data: dbAdmins, error: adminErr } = await supabase
+        .from('admin_users')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      if (!adminErr && dbAdmins && dbAdmins.length > 0) {
+        setAdminUsers(dbAdmins.map(mapDbAdminToAppAdmin));
+      }
     } catch (err: any) {
       console.error('Error connecting to Supabase:', err);
       setSupabaseNotice(`Supabase Connection Error: ${err.message || 'Unknown'}`);
@@ -176,28 +203,73 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     refreshFromSupabase();
   }, [refreshFromSupabase]);
 
-  // Seed default data to Supabase
+  // Seed default data & default admin to Supabase
   const seedSupabaseDatabase = async (): Promise<boolean> => {
     setIsSyncing(true);
     setSupabaseNotice(null);
     try {
-      const rows = INITIAL_PRODUCTS.map(mapAppProductToDbRow);
-      const { error } = await supabase.from('products').upsert(rows, { onConflict: 'id' });
-      
-      if (error) {
-        throw error;
-      }
+      // Seed Products
+      const productRows = INITIAL_PRODUCTS.map(mapAppProductToDbRow);
+      const { error: prodErr } = await supabase.from('products').upsert(productRows, { onConflict: 'id' });
+      if (prodErr) throw prodErr;
+
+      // Seed Default Admin Account
+      const defaultAdmin = {
+        id: 'admin-01',
+        email: 'admin@aetheria.com',
+        passcode: 'admin123',
+        role: 'Super Admin',
+        created_at: new Date().toISOString(),
+      };
+      const { error: adminErr } = await supabase.from('admin_users').upsert([defaultAdmin], { onConflict: 'id' });
+      if (adminErr) console.warn('Admin user seed notice:', adminErr);
 
       setSupabaseConnected(true);
       setProducts(INITIAL_PRODUCTS);
-      setSupabaseNotice('Successfully seeded 5 core products into Supabase Database!');
+      setAdminUsers((prev) => (prev.some(a => a.email === defaultAdmin.email) ? prev : [mapDbAdminToAppAdmin(defaultAdmin), ...prev]));
+      setSupabaseNotice('Successfully seeded Products & Admin account into Supabase!');
       return true;
     } catch (err: any) {
       console.error('Failed to seed Supabase database:', err);
-      setSupabaseNotice(`Seeding Error: ${err.message || 'Table might not be created yet. Run the SQL script first.'}`);
+      setSupabaseNotice(`Seeding Error: ${err.message || 'Table might not be created yet. Run the SQL script in Supabase SQL editor first.'}`);
       return false;
     } finally {
       setIsSyncing(false);
+    }
+  };
+
+  // Create new Admin user in Supabase
+  const createAdminAccount = async (email: string, passcode: string, role = 'Admin'): Promise<boolean> => {
+    const newAdmin = {
+      id: `admin-${Date.now().toString(36)}`,
+      email: email.trim(),
+      passcode: passcode.trim(),
+      role: role.trim(),
+    };
+
+    try {
+      const row = mapAppAdminToDbRow(newAdmin);
+      const { error } = await supabase.from('admin_users').insert([row]);
+      if (error) throw error;
+
+      setAdminUsers((prev) => [mapDbAdminToAppAdmin(row), ...prev]);
+      setSupabaseNotice(`Created new Admin account (${email}) in Supabase!`);
+      return true;
+    } catch (err: any) {
+      console.error('Failed to create admin in Supabase:', err);
+      // Still store locally as fallback
+      setAdminUsers((prev) => [
+        {
+          id: newAdmin.id,
+          email: newAdmin.email,
+          passcode: newAdmin.passcode,
+          role: newAdmin.role,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setSupabaseNotice(`Created Admin locally (${err.message})`);
+      return false;
     }
   };
 
@@ -271,13 +343,27 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const authenticateAdmin = (pin: string) => {
-    // Simple pin check: accepts "admin123" or "aetheria" or "1234"
-    const validPins = ['admin123', 'aetheria', '1234', 'admin'];
-    if (validPins.includes(pin.trim().toLowerCase())) {
+    const input = pin.trim().toLowerCase();
+    
+    // Check against fetched/seeded admin users from Supabase
+    const matchedAdmin = adminUsers.find(
+      (a) => a.passcode.toLowerCase() === input || a.email.toLowerCase() === input
+    );
+
+    if (matchedAdmin) {
       setAdminMode(true);
       setIsAdminAuthModalOpen(false);
       return true;
     }
+
+    // Default pin fallbacks
+    const validPins = ['admin123', 'aetheria', '1234', 'admin'];
+    if (validPins.includes(input)) {
+      setAdminMode(true);
+      setIsAdminAuthModalOpen(false);
+      return true;
+    }
+
     return false;
   };
 
@@ -375,12 +461,17 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         selectedProduct,
         selectProduct,
         backToCatalog,
+        // Admin Mode & Auth
         adminMode,
         toggleAdminMode,
         authenticateAdmin,
         logoutAdmin,
         isAdminAuthModalOpen,
         setIsAdminAuthModalOpen,
+        adminUsers,
+        createAdminAccount,
+
+        // Product CRUD
         addProduct,
         updateProduct,
         deleteProduct,
@@ -406,6 +497,8 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         supabaseConnected,
         isSyncing,
         supabaseNotice,
+        isSqlSetupModalOpen,
+        setIsSqlSetupModalOpen,
         seedSupabaseDatabase,
         refreshFromSupabase,
       }}

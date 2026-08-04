@@ -55,7 +55,21 @@ CREATE TABLE IF NOT EXISTS public.quote_requests (
   timestamp TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 3. Enable Row Level Security (RLS) & Allow Anonymous Access
+-- 3. Create Admin Credentials Table
+CREATE TABLE IF NOT EXISTS public.admin_users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  passcode TEXT NOT NULL,
+  role TEXT DEFAULT 'Super Admin',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Insert Default Admin Account into Supabase
+INSERT INTO public.admin_users (id, email, passcode, role)
+VALUES ('admin-01', 'admin@aetheria.com', 'admin123', 'Super Admin')
+ON CONFLICT (email) DO NOTHING;
+
+-- 4. Enable Row Level Security (RLS) & Allow Public Policies
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow public read and write on products" ON public.products;
 CREATE POLICY "Allow public read and write on products" ON public.products FOR ALL USING (true) WITH CHECK (true);
@@ -63,6 +77,10 @@ CREATE POLICY "Allow public read and write on products" ON public.products FOR A
 ALTER TABLE public.quote_requests ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow public read and write on quote_requests" ON public.quote_requests;
 CREATE POLICY "Allow public read and write on quote_requests" ON public.quote_requests FOR ALL USING (true) WITH CHECK (true);
+
+ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow public read and write on admin_users" ON public.admin_users;
+CREATE POLICY "Allow public read and write on admin_users" ON public.admin_users FOR ALL USING (true) WITH CHECK (true);
 `;
 
 // Map Product DB record to app Product
@@ -161,3 +179,26 @@ export function mapAppQuoteToDbRow(req: QuoteRequest) {
     timestamp: req.timestamp,
   };
 }
+
+// Map Admin User DB record
+export function mapDbAdminToAppAdmin(row: any) {
+  return {
+    id: row.id,
+    email: row.email || '',
+    passcode: row.passcode || '',
+    role: row.role || 'Super Admin',
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+}
+
+// Map App Admin User to DB record
+export function mapAppAdminToDbRow(admin: { id: string; email: string; passcode: string; role: string }) {
+  return {
+    id: admin.id,
+    email: admin.email,
+    passcode: admin.passcode,
+    role: admin.role,
+    created_at: new Date().toISOString(),
+  };
+}
+

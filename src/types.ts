@@ -82,3 +82,11 @@ export interface QuoteRequest {
   timestamp: string;
   status: 'Pending' | 'Reviewed' | 'Approved' | 'Closed';
 }
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  passcode: string;
+  role: string;
+  createdAt?: string;
+}

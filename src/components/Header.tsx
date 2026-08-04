@@ -39,6 +39,7 @@ export const Header: React.FC = () => {
     supabaseConnected,
     isSyncing,
     refreshFromSupabase,
+    setIsSqlSetupModalOpen,
   } = useCatalog();
 
 
@@ -143,19 +144,19 @@ export const Header: React.FC = () => {
           {/* Right Action Controls */}
           <div className="flex items-center gap-2 sm:gap-3">
             
-            {/* Supabase Status Indicator */}
+            {/* Supabase Status & Setup Button */}
             <button
-              onClick={() => refreshFromSupabase()}
-              title="Supabase Database Status (Click to re-sync)"
+              onClick={() => setIsSqlSetupModalOpen(true)}
+              title="Supabase Database Status & Admin Accounts (Click to manage)"
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                 supabaseConnected
                   ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800/80 hover:bg-emerald-900/80'
-                  : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                  : 'bg-amber-950/60 text-amber-400 border-amber-800/80 hover:bg-amber-900/80'
               }`}
             >
-              <Database className={`w-3.5 h-3.5 ${supabaseConnected ? 'text-emerald-400' : 'text-slate-400'}`} />
+              <Database className={`w-3.5 h-3.5 ${supabaseConnected ? 'text-emerald-400' : 'text-amber-400'}`} />
               <span className="hidden sm:inline">
-                {supabaseConnected ? 'Supabase Connected' : 'Supabase Live'}
+                {supabaseConnected ? 'Supabase Database' : 'Supabase Setup'}
               </span>
               <RefreshCw className={`w-3 h-3 text-slate-400 ${isSyncing ? 'animate-spin text-emerald-400' : ''}`} />
             </button>
